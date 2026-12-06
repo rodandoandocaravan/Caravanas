@@ -315,7 +315,7 @@ document.addEventListener('click',e=>{
 .tabs button.on{color:var(--ink);border-bottom-color:var(--amber)}
 .est{font-size:13px;font-weight:600;padding:2px 8px;border-radius:6px;white-space:nowrap}
 .est.publicado{background:var(--ok)}.est.pendiente{background:color-mix(in srgb,var(--amber) 28%,var(--card))}.est.oculto,.est.bloq{background:var(--busy);color:var(--busyInk)}
-.li small{color:var(--mut)}.est{background:var(--soft)}.li .acc{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.li small{color:var(--mut)}.li small a{color:var(--amberInk);font-weight:600}.est{background:var(--soft)}.li .acc{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
 .li .acc button{min-height:38px;padding:0 12px;font-size:15px}
 .filtros{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.filtros button{min-height:36px;padding:0 12px;font-size:14px}
 .filtros button.on{background:var(--btn);color:var(--btnInk)}
@@ -369,6 +369,7 @@ function comprimir(file){
 let fs=null,auth=null,yo=null,perfil=null,esAdmin=false;
 let cars=[],misCars=[],todos=[],usuarios=[],conf={whatsapp:''},actual=null,subs=[];
 let bloqs=[],misRes=[],misResVals={},misValSel={},volverAReserva=false;
+let todasRes=[],contactosAll={},filtroRes='todas',qRes='';
 let valNueva=false,valNStars=0,corrId=null,corrStars=0;
 let vals=[],todasVals=[],resList=[],resVals=[],resCar=null,subRes=[],valTok=null,valRes=null,valSel=0;
 const DIA=864e5,ESPERA=5*DIA;
@@ -572,6 +573,8 @@ async function enviarReserva(btn){
 /* ---------- Panel: acceso, cuentas y administración ---------- */
 let modo='registro',ed=null,quitadas=[],tab='anuncios',filtro='todos',filtroUsu=null,mesAdm=new Date(hoy.getFullYear(),hoy.getMonth(),1);
 const adm=$('#adm'),ai=$('#admIn');
+ai.addEventListener('input',e=>{if(e.target.id==='qRes'){qRes=e.target.value;pintaAdm()}});
+
 const abrir=m=>{modo=m;ed=null;resCar=null;subRes.forEach(f=>f());subRes=[];adm.classList.remove('hide');pintaAdm()};
 $('#bCuenta').addEventListener('click',()=>abrir('registro'));
 $('#bAdmin').addEventListener('click',()=>abrir('admin'));
@@ -661,7 +664,7 @@ function filaCar(c,admin){
 function pintaAdmin(){
   const pend=todos.filter(c=>c.estado==='pendiente').length;
   let h=cab('Panel de administración',`<button class="ghost" type="button" data-a="salir">Cerrar sesión</button>`)+
-  `<div class="tabs" role="tablist"><button type="button" class="${tab==='anuncios'?'on':''}" data-tab="anuncios">Anuncios (${todos.length})${pend?` · ${pend} por aprobar`:''}</button><button type="button" class="${tab==='usuarios'?'on':''}" data-tab="usuarios">Usuarios (${usuarios.length})</button><button type="button" class="${tab==='valoraciones'?'on':''}" data-tab="valoraciones">Valoraciones (${todasVals.length})</button><button type="button" class="${tab==='ajustes'?'on':''}" data-tab="ajustes">Ajustes</button></div>`;
+  `<div class="tabs" role="tablist"><button type="button" class="${tab==='anuncios'?'on':''}" data-tab="anuncios">Anuncios (${todos.length})${pend?` · ${pend} por aprobar`:''}</button><button type="button" class="${tab==='usuarios'?'on':''}" data-tab="usuarios">Usuarios (${usuarios.length})</button><button type="button" class="${tab==='reservas'?'on':''}" data-tab="reservas">Reservas (${todasRes.filter(r=>r.origen!=='admin').length})</button><button type="button" class="${tab==='valoraciones'?'on':''}" data-tab="valoraciones">Valoraciones (${todasVals.length})</button><button type="button" class="${tab==='ajustes'?'on':''}" data-tab="ajustes">Ajustes</button></div>`;
   if(tab==='anuncios'){
     let l=todos.slice().sort((a,b)=>(a.estado==='pendiente'?0:1)-(b.estado==='pendiente'?0:1)||(b.orden||0)-(a.orden||0));
     if(filtro!=='todos')l=l.filter(c=>(c.estado||'pendiente')===filtro);
@@ -673,6 +676,27 @@ function pintaAdmin(){
     h+=l.map(u=>{const n=todos.filter(c=>c.propietario===u.id).length;return `<div class="li"><span><b>${esc(u.nombre||'Sin nombre')}</b> ${u.eliminado?'<span class="est bloq">De baja</span>':u.bloqueado?'<span class="est bloq">Bloqueado</span>':''}<br><small>${esc(u.email)} · Tel. ${esc(u.telefono)}<br>Alta: ${u.creado?new Date(u.creado).toLocaleDateString('es-ES'):'-'} · ${n} ${n===1?'anuncio':'anuncios'}</small></span>
     <div class="acc"><button type="button" class="ghost" data-verusu="${esc(u.id)}">Ver anuncios</button>${u.eliminado?'':`<button type="button" class="ghost" data-bloq="${esc(u.id)}">${u.bloqueado?'Desbloquear':'Bloquear'}</button><button type="button" class="del" data-baja="${esc(u.id)}">Dar de baja</button>`}</div></div>`}).join('')||'<p class="hint">Todavía no se ha registrado nadie.</p>';
     h+=`<p class="hint" style="margin-top:14px">«Bloquear» oculta sus anuncios publicados y le impide crear o cambiar anuncios. «Dar de baja» además borra todos sus anuncios.</p><p class="err" id="aErr"></p>`;
+  }else if(tab==='reservas'){
+    const ahora=Date.now(),mes=new Date(hoy.getFullYear(),hoy.getMonth(),1).getTime();
+    const base=todasRes.filter(r=>r.origen!=='admin');
+    const estadoDe=r=>ahora<r.inicio?'proxima':ahora<=r.fin+DIA?'curso':'terminada';
+    const car=id=>todos.find(c=>c.id===id)||{};
+    const telProp=r=>(contactosAll[r.caravana]||'')||(r.propietario===yo.uid?conf.whatsapp:((usuarios.find(u=>u.id===r.propietario)||{}).telefono||''));
+    const diasR=r=>Math.round((r.fin-r.inicio)/DIA)+1,importe=r=>diasR(r)*(+car(r.caravana).precio||0);
+    let l=base.slice().sort((a,b)=>(b.creado||0)-(a.creado||0));
+    if(filtroRes!=='todas')l=l.filter(r=>estadoDe(r)===filtroRes);
+    const q=norm(qRes);if(q)l=l.filter(r=>norm([r.nombre,r.telefono,r.caravanaNombre,nombreDe(r.propietario),telProp(r)].join(' ')).includes(q));
+    const n=k=>base.filter(r=>estadoDe(r)===k).length;
+    h+=`<div class="chips" style="margin:14px 0 4px"><span class="chip"><b>${base.length}</b> reservas en total</span><span class="chip"><b>${base.filter(r=>(r.creado||0)>=mes).length}</b> este mes</span><span class="chip"><b>${base.filter(r=>r.origen==='web').length}</b> hechas en la web</span><span class="chip">Importe estimado: <b>${eur(base.reduce((t,r)=>t+importe(r),0))}</b></span></div>
+    <div class="filtros">${[['todas','Todas'],['proxima',`Próximas (${n('proxima')})`],['curso',`En curso (${n('curso')})`],['terminada',`Terminadas (${n('terminada')})`]].map(([k,t])=>`<button type="button" class="ghost ${filtroRes===k?'on':''}" data-fres="${k}">${t}</button>`).join('')}</div>
+    <div class="row"><input id="qRes" type="search" placeholder="Buscar por cliente, caravana, propietario o teléfono" value="${esc(qRes)}" style="flex:1;min-width:220px"><button type="button" class="ghost" data-a="csvRes">Descargar Excel (CSV)</button></div>
+    ${l.map(r=>{const e=estadoDe(r),tp=telProp(r);return `<div class="li" style="flex-wrap:wrap"><span><b>${esc(r.caravanaNombre||car(r.caravana).nombre||'Caravana')}</b> <span class="est ${e==='proxima'?'pendiente':e==='curso'?'publicado':''}">${e==='proxima'?'Próxima':e==='curso'?'En curso':'Terminada'}</span> <span class="est">${r.origen==='web'?'Reservada en la web':'Apuntada a mano'}</span><br>
+      <small>Del <b>${esc(fmtMs(r.inicio))}</b> al <b>${esc(fmtMs(r.fin))}</b> · ${diasR(r)} ${diasR(r)===1?'día':'días'} · ${eur(importe(r))} aprox.</small><br>
+      <small><b>Cliente:</b> ${esc(r.nombre)} · ${r.telefono?`<a href="https://wa.me/${telWa(r.telefono)}" target="_blank" rel="noopener">${esc(r.telefono)}</a>`:'sin teléfono'}</small><br>
+      <small><b>Propietario:</b> ${esc(nombreDe(r.propietario))} · ${tp?`<a href="https://wa.me/${telWa(tp)}" target="_blank" rel="noopener">${esc(tp)}</a>`:'sin teléfono'}</small><br>
+      <small>Hecha el ${r.creado?esc(new Date(r.creado).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'})):'-'}</small></span>
+      <div class="acc"><button type="button" class="ghost" data-delresA="${esc(r.id)}">Cancelar reserva</button></div></div>`}).join('')||'<p class="hint">No hay reservas aquí.</p>'}
+    <p class="err" id="aErr"></p>`;
   }else if(tab==='valoraciones'){
     const nomCar=id=>(todos.find(c=>c.id===id)||{}).nombre||'Caravana eliminada';
     const rk=todos.map(c=>({c,r:stats(c.id,todasVals)})).filter(x=>x.r).sort((a,b)=>b.r.m-a.r.m||b.r.n-a.r.n);
@@ -697,9 +721,10 @@ function pintaAdmin(){
     h+=`<h3>WhatsApp de contacto</h3><p class="hint">Aparece en el pie de la web y se usa para tus propias caravanas si no les pones otro teléfono.</p>
     <div class="row"><input id="aWa" type="tel" value="${esc(conf.whatsapp)}" style="flex:1;min-width:200px"><button type="button" data-a="wa">Guardar</button></div><p class="hint" id="aMsg"></p>`;
   }
-  const G=['nvC','nvN','nvO','nvI','nvF','coM'],gv=G.map(id=>{const e=document.getElementById(id);return e?e.value:null});
+  const G=['nvC','nvN','nvO','nvI','nvF','coM'],foco=document.activeElement&&document.activeElement.id==='qRes',gv=G.map(id=>{const e=document.getElementById(id);return e?e.value:null});
   ai.innerHTML=h;cargarFotos(ai);
   G.forEach((id,i)=>{const e=document.getElementById(id);if(e&&gv[i]!==null)e.value=gv[i]});
+  const qr=document.getElementById('qRes');if(qr){if(foco){qr.focus();qr.setSelectionRange(qr.value.length,qr.value.length)}}
 }
 function suscribeRes(){
   subRes.forEach(f=>f());subRes=[];resList=[];resVals=[];
@@ -765,6 +790,9 @@ ai.addEventListener('click',async e=>{
   const D=t.dataset,lista=esAdmin?todos:misCars,msg=x=>{const m=$('#aErr')||$('#eMsg');if(m)m.textContent=x};
   try{
   if(D.tab){tab=D.tab;pintaAdm();return}
+  if(D.fres){filtroRes=D.fres;pintaAdm();return}
+  if(D.delresa){if(D.ok!=='1'){D.ok='1';t.textContent='Pulsa otra vez para cancelar';return}const x=todasRes.find(r=>r.id===D.delresa);
+    await deleteDoc(doc(fs,'bloqueos',D.delresa)).catch(()=>{});if(x&&x.enlace)await deleteDoc(doc(fs,'enlaces',x.enlace)).catch(()=>{});await deleteDoc(doc(fs,'reservas',D.delresa));return}
   if(D.res){resCar=D.res;suscribeRes();pintaAdm();return}
   if(D.copy){try{await navigator.clipboard.writeText(D.copy);t.textContent='¡Copiado!'}catch(x){t.textContent='No se pudo copiar'}return}
   if(D.delres){if(D.ok!=='1'){D.ok='1';t.textContent='Pulsa otra vez para cancelar';return}await deleteDoc(doc(fs,'bloqueos',D.delres)).catch(()=>{});{const x=resList.find(r=>r.id===D.delres);if(x&&x.enlace)await deleteDoc(doc(fs,'enlaces',x.enlace)).catch(()=>{})}await deleteDoc(doc(fs,'reservas',D.delres));return}
@@ -803,6 +831,13 @@ ai.addEventListener('click',async e=>{
       for(const r of misRes){await deleteDoc(doc(fs,'bloqueos',r.id)).catch(()=>{});await deleteDoc(doc(fs,'reservas',r.id)).catch(()=>{})}
       await deleteDoc(doc(fs,'usuarios',yo.uid));await deleteUser(yo);adm.classList.add('hide');
     }catch(err){t.disabled=false;E.textContent=err&&(err.code==='auth/invalid-credential'||err.code==='auth/wrong-password')?'Contraseña incorrecta.':'No se pudo eliminar: '+errTxt(err)}return}
+  if(a==='csvRes'){
+    const car=id=>todos.find(c=>c.id===id)||{},cel=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+    const filas=[['Hecha el','Caravana','Desde','Hasta','Días','Importe aprox. (€)','Cliente','Teléfono cliente','Propietario','Teléfono propietario','Origen']];
+    for(const r of todasRes.filter(r=>r.origen!=='admin').sort((a,b)=>(b.creado||0)-(a.creado||0))){const d=Math.round((r.fin-r.inicio)/DIA)+1,tp=contactosAll[r.caravana]||(r.propietario===yo.uid?conf.whatsapp:((usuarios.find(u=>u.id===r.propietario)||{}).telefono||''));
+      filas.push([r.creado?new Date(r.creado).toLocaleString('es-ES'):'',r.caravanaNombre||car(r.caravana).nombre||'',fmtMs(r.inicio),fmtMs(r.fin),d,d*(+car(r.caravana).precio||0),r.nombre,r.telefono,nombreDe(r.propietario),tp,r.origen==='web'?'Web':'A mano'])}
+    const csv='﻿'+filas.map(f=>f.map(cel).join(';')).join('\r\n');
+    const a2=document.createElement('a');a2.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a2.download='reservas-rodandoando-'+key(new Date())+'.csv';document.body.append(a2);a2.click();a2.remove();return}
   if(a==='nuevaNV'){valNueva=true;valNStars=0;pintaAdm();return}
   if(a==='cancelNV'){valNueva=false;pintaAdm();return}
   if(a==='cancelCorr'){corrId=null;pintaAdm();return}
@@ -863,11 +898,13 @@ if(errorConfig){
   onSnapshot(collection(fs,'bloqueos'),s=>{bloqs=s.docs.map(d=>({id:d.id,...d.data()}));pintaLista();if(actual)pintaCalCli()},()=>{});
   onSnapshot(query(collection(fs,'valoraciones'),where('oculta','==',false)),s=>{vals=s.docs.map(d=>({id:d.id,...d.data()}));pintaLista();if(actual)$('#dVal').innerHTML=valTxt(actual)},()=>{});
   onAuthStateChanged(auth,u=>{
-    subs.forEach(f=>f());subs=[];subRes.forEach(f=>f());subRes=[];resCar=null;todasVals=[];yo=u;esAdmin=!!u&&u.email===ADMIN_EMAIL;perfil=null;misCars=[];todos=[];usuarios=[];misRes=[];misResVals={};misValSel={};btnCuenta();pintaFormRes();
+    subs.forEach(f=>f());subs=[];subRes.forEach(f=>f());subRes=[];resCar=null;todasVals=[];yo=u;esAdmin=!!u&&u.email===ADMIN_EMAIL;perfil=null;misCars=[];todos=[];usuarios=[];misRes=[];misResVals={};misValSel={};todasRes=[];contactosAll={};btnCuenta();pintaFormRes();
     if(u&&volverAReserva&&!esAdmin){volverAReserva=false;adm.classList.add('hide')}
     if(u&&esAdmin){
       subs.push(onSnapshot(collection(fs,'caravanas'),s=>{todos=s.docs.map(d=>({id:d.id,...d.data()}));repinta();migraTelefonos(todos)},()=>{}));
       subs.push(onSnapshot(collection(fs,'usuarios'),s=>{usuarios=s.docs.map(d=>({id:d.id,...d.data()}));repinta()},()=>{}));
+      subs.push(onSnapshot(collection(fs,'reservas'),s=>{todasRes=s.docs.map(d=>({id:d.id,...d.data()}));repinta()},()=>{}));
+      subs.push(onSnapshot(collection(fs,'contactos'),s=>{contactosAll={};s.docs.forEach(d=>{contactosAll[d.id]=d.data().telefono||''});repinta()},()=>{}));
       subs.push(onSnapshot(collection(fs,'valoraciones'),s=>{todasVals=s.docs.map(d=>({id:d.id,...d.data()}));repinta();for(const v of todasVals)if(v.nombre&&/\s/.test(v.nombre.trim()))updateDoc(doc(fs,'valoraciones',v.id),{nombre:nombrePila(v.nombre)}).catch(()=>{})},()=>{}));
     }else if(u){
       subs.push(onSnapshot(doc(fs,'usuarios',u.uid),s=>{if(s.exists())perfil=s.data();repinta();if($('#rNom')&&!$('#rNom').value)pintaFormRes()},()=>{}));
