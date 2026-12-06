@@ -150,7 +150,7 @@ label{font-weight:600;font-size:15px;display:block;margin:14px 0 6px}
     <div class="mas"><label for="fPlz">Plazas mínimas</label><select id="fPlz"><option value="">Cualquiera</option><option value="2">2 o más</option><option value="3">3 o más</option><option value="4">4 o más</option><option value="5">5 o más</option><option value="6">6 o más</option></select></div>
     <div class="mas"><label for="fLar">Largo máximo (m)</label><input id="fLar" type="number" min="0" step="0.1" inputmode="decimal" placeholder="Sin límite"></div>
     <div class="mas"><label for="fPes">Peso máximo (kg)</label><input id="fPes" type="number" min="0" step="50" inputmode="numeric" placeholder="Sin límite"></div>
-    <div class="mas"><label for="fOrd">Ordenar por</label><select id="fOrd"><option value="rec">Más recientes</option><option value="pa">Precio: menor a mayor</option><option value="pd">Precio: mayor a menor</option><option value="plz">Más plazas</option></select></div>
+    <div class="mas"><label for="fOrd">Ordenar por</label><select id="fOrd"><option value="rec">Más recientes</option><option value="pa">Precio: menor a mayor</option><option value="pd">Precio: mayor a menor</option><option value="plz">Más plazas</option><option value="val">Mejor valoradas</option></select></div>
   </form>
   <div class="resu"><span id="fCnt"></span><button type="button" class="ghost hide" id="fLimpia">Limpiar filtros</button></div>
   <div id="estado" class="note">Cargando caravanas…</div>
@@ -213,6 +213,7 @@ ul.ft li::before{content:"✓ ";color:var(--amberInk);font-weight:700}
     <div>
       <div class="gal"><div class="sc" id="gal"></div><div class="gnav"><button type="button" id="gPrev" aria-label="Foto anterior">‹</button><button type="button" id="gNext" aria-label="Foto siguiente">›</button></div></div>
       <h2 id="dNombre"></h2>
+      <div id="dVal"></div>
       <div class="loc" id="dLoc" style="font-size:17px;margin:-2px 0 8px"></div>
       <div class="price" id="dPrecio"></div>
       <p id="dDesc" style="white-space:pre-line"></p>
@@ -228,6 +229,20 @@ ul.ft li::before{content:"✓ ";color:var(--amberInk);font-weight:700}
     </div>
   </div>
 </div></section>
+
+<style>
+.stars{white-space:nowrap;letter-spacing:1px;color:light-dark(#d9cdb8,#3a5a62)}
+.stars .st.on{color:var(--amber)}
+.stars .st.half{background:linear-gradient(90deg,var(--amber) 50%,light-dark(#d9cdb8,#3a5a62) 50%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.val{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;font-size:15px}.val .stars{font-size:19px}.val small{color:var(--mut)}
+#dVal{margin:0 0 8px}#dVal .stars{font-size:22px}
+.votar{display:flex;gap:4px;margin:18px 0 4px}
+.votar .vs{background:transparent;color:light-dark(#d9cdb8,#3a5a62);font-size:46px;min-height:60px;padding:0 4px;line-height:1}
+.votar .vs.on{color:var(--amber)}
+#vVal .panel{position:static}
+.rank{display:grid;gap:6px}.rank .li span b{margin-right:6px}
+</style>
+<section id="vVal" class="band hide"><div class="wrap" style="max-width:640px"><div class="panel" id="valBox"></div></div></section>
 
 <style>
 .pie{background:var(--teal);color:var(--cream)}
@@ -350,6 +365,14 @@ function comprimir(file){
 
 let fs=null,auth=null,yo=null,perfil=null,esAdmin=false;
 let cars=[],misCars=[],todos=[],usuarios=[],conf={whatsapp:''},actual=null,subs=[];
+let vals=[],todasVals=[],resList=[],resVals=[],resCar=null,subRes=[],valTok=null,valRes=null,valSel=0;
+const DIA=864e5,ESPERA=5*DIA;
+const fmtMs=ms=>new Date(ms).toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'});
+function stats(id,lista=vals){const v=lista.filter(x=>x.caravana===id&&!x.oculta);return v.length?{m:v.reduce((t,x)=>t+(+x.estrellas||0),0)/v.length,n:v.length}:null}
+function estrellasHTML(m){let h='';for(let i=1;i<=5;i++)h+=`<span class="st ${m>=i-.25?'on':m>=i-.75?'half':''}">★</span>`;return `<span class="stars" role="img" aria-label="${Number(m).toLocaleString('es-ES',{maximumFractionDigits:1})} de 5 estrellas">${h}</span>`}
+function valTxt(c){const r=stats(c.id);return r?`<div class="val">${estrellasHTML(r.m)}<b>${r.m.toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})}</b><small>(${r.n} ${r.n===1?'valoración':'valoraciones'})</small></div>`:'<div class="val"><small>Sin valoraciones todavía</small></div>'}
+const telWa=t=>{let d=String(t||'').replace(/\D/g,'');if(d.length===9)d='34'+d;return d};
+const enlaceVal=tok=>location.origin+location.pathname+'#valorar-'+tok;
 let sel={a:null,b:null},mesCli=new Date(hoy.getFullYear(),hoy.getMonth(),1);
 
 /* ---------- Catálogo público (solo anuncios publicados) ---------- */
@@ -366,7 +389,7 @@ function filtrados(){
   const l=cars.filter(c=>(!q||norm([c.nombre,c.ciudad,c.comunidad,c.descripcion,...(c.caracteristicas||[]),...(c.equipamiento||[])].join(' ')).includes(q))
     &&(!com||c.comunidad===com)&&(!ciu||norm(c.ciudad)===ciu)&&(!pre||Number(c.precio)<=pre)&&(!plz||Number(c.plazas)>=plz)
     &&(!lar||(Number(c.largo)>0&&Number(c.largo)<=lar))&&(!pes||(Number(c.peso)>0&&Number(c.peso)<=pes)));
-  const k={rec:(a,b)=>(b.orden||0)-(a.orden||0),pa:(a,b)=>a.precio-b.precio,pd:(a,b)=>b.precio-a.precio,plz:(a,b)=>(b.plazas||0)-(a.plazas||0)}[ord];
+  const k={rec:(a,b)=>(b.orden||0)-(a.orden||0),pa:(a,b)=>a.precio-b.precio,pd:(a,b)=>b.precio-a.precio,plz:(a,b)=>(b.plazas||0)-(a.plazas||0),val:(a,b)=>{const x=stats(a.id)||{m:0,n:0},y=stats(b.id)||{m:0,n:0};return y.m-x.m||y.n-x.n}}[ord];
   const activos=!!(q||com||ciu||pre||plz||lar||pes);
   return {l:l.sort(k),activos};
 }
@@ -380,7 +403,7 @@ function pintaLista(){
   $('#fLimpia').classList.toggle('hide',!activos);
   if(!l.length){$('#estado').textContent='No hay caravanas que cumplan estos filtros. Prueba a quitar alguno.';$('#estado').classList.remove('hide');g.innerHTML='';return}
   $('#estado').classList.add('hide');
-  g.innerHTML=l.map(c=>{const fs=(c.fotos||[]).length?c.fotos:[null];return `<div class="card" role="link" tabindex="0" aria-label="${esc(c.nombre)}" data-id="${esc(c.id)}"><div class="cgal"><div class="csc">${fs.map((id,i)=>imgTag(id,c.nombre+' foto '+(i+1),'ph')).join('')}</div>${fs.length>1?`<button type="button" class="cnav prev" data-dir="-1" aria-label="Foto anterior">‹</button><button type="button" class="cnav next" data-dir="1" aria-label="Foto siguiente">›</button><span class="ccnt">1 / ${fs.length}</span>`:''}</div><div class="bd"><h3>${esc(c.nombre)}</h3><div class="loc">${esc([c.ciudad,c.comunidad].filter(Boolean).join(', '))}</div><div class="price">${eur(c.precio)} <small>/ día</small></div><div class="chips">${c.plazas?`<span class="chip">${esc(c.plazas)} plazas</span>`:''}${c.largo?`<span class="chip">${num(c.largo,1)} m</span>`:''}${c.peso?`<span class="chip">${num(c.peso)} kg</span>`:''}</div><div class="free">${esc(proxLibre(c))}</div></div></div>`}).join('');
+  g.innerHTML=l.map(c=>{const fs=(c.fotos||[]).length?c.fotos:[null];return `<div class="card" role="link" tabindex="0" aria-label="${esc(c.nombre)}" data-id="${esc(c.id)}"><div class="cgal"><div class="csc">${fs.map((id,i)=>imgTag(id,c.nombre+' foto '+(i+1),'ph')).join('')}</div>${fs.length>1?`<button type="button" class="cnav prev" data-dir="-1" aria-label="Foto anterior">‹</button><button type="button" class="cnav next" data-dir="1" aria-label="Foto siguiente">›</button><span class="ccnt">1 / ${fs.length}</span>`:''}</div><div class="bd"><h3>${esc(c.nombre)}</h3><div class="loc">${esc([c.ciudad,c.comunidad].filter(Boolean).join(', '))}</div>${valTxt(c)}<div class="price">${eur(c.precio)} <small>/ día</small></div><div class="chips">${c.plazas?`<span class="chip">${esc(c.plazas)} plazas</span>`:''}${c.largo?`<span class="chip">${num(c.largo,1)} m</span>`:''}${c.peso?`<span class="chip">${num(c.peso)} kg</span>`:''}</div><div class="free">${esc(proxLibre(c))}</div></div></div>`}).join('');
   cargarFotos(g);
 }
 F('busca').addEventListener('input',e=>{if(e.target.id==='fCom')opcionesCiudad();pintaLista()});
@@ -396,6 +419,10 @@ $('#grid').addEventListener('scroll',e=>{const sc=e.target;if(!sc.classList||!sc
 /* ---------- Ficha de la caravana ---------- */
 function ruta(){
   const h=location.hash.slice(1);
+  const tok=h.startsWith('valorar-')?h.slice(8):null;
+  $('#vVal').classList.toggle('hide',!tok);
+  if(tok){$('#vLista').classList.add('hide');$('#vDet').classList.add('hide');actual=null;if(fs&&valTok!==tok){valTok=tok;pintaValorar(tok)}return}
+  valTok=null;
   const c=h.startsWith('c-')?cars.find(x=>x.id===h.slice(2)):null;
   $('#vLista').classList.toggle('hide',!!c);$('#vDet').classList.toggle('hide',!c);
   if(c){if(!actual||actual.id!==c.id){sel={a:null,b:null};mesCli=new Date(hoy.getFullYear(),hoy.getMonth(),1);$('#fRes').classList.add('hide');$('#bReservar').classList.remove('hide');window.scrollTo(0,0)}actual=c;pintaDet()}else actual=null;
@@ -406,7 +433,7 @@ function pintaDet(){
   const c=actual,f=(c.fotos||[]).length?c.fotos:[null];
   $('#gal').innerHTML=f.map((id,i)=>imgTag(id,c.nombre+' foto '+(i+1))).join('');cargarFotos($('#gal'));
   $('.gnav').classList.toggle('hide',f.length<2);
-  $('#dNombre').textContent=c.nombre;$('#dLoc').textContent=[c.ciudad,c.comunidad].filter(Boolean).join(', ')+(c.largo?' · '+num(c.largo,1)+' m de largo':'')+(c.peso?' · '+num(c.peso)+' kg':'');
+  $('#dNombre').textContent=c.nombre;$('#dVal').innerHTML=valTxt(c);$('#dLoc').textContent=[c.ciudad,c.comunidad].filter(Boolean).join(', ')+(c.largo?' · '+num(c.largo,1)+' m de largo':'')+(c.peso?' · '+num(c.peso)+' kg':'');
   $('#dPrecio').innerHTML=`${eur(c.precio)} <small>por día${c.plazas?' · '+esc(c.plazas)+' plazas':''}</small>`;
   $('#dDesc').textContent=c.descripcion||'';
   const lista=(t,a)=>a&&a.length?`<h3>${t}</h3><ul class="ft">${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'';
@@ -414,6 +441,34 @@ function pintaDet(){
   $('#dEq').innerHTML=lista('Qué incluye',c.equipamiento);
   pintaCalCli();if(!$('#fRes').classList.contains('hide'))actualizaRes();
 }
+/* ---------- Valoración del cliente ---------- */
+async function pintaValorar(tok){
+  const B=$('#valBox');B.innerHTML='<p class="hint">Cargando…</p>';setTimeout(()=>$('#vVal').scrollIntoView(),60);valSel=0;valRes=null;
+  const volver='<p style="margin-top:18px"><a class="btn ghost" href="#inicio">Ver todas las caravanas</a></p>';
+  try{
+    const r=await getDoc(doc(fs,'reservas',tok));
+    if(!r.exists()){B.innerHTML='<h2>Enlace no válido</h2><p class="hint">Este enlace de valoración no existe o ha sido eliminado.</p>'+volver;return}
+    const R=valRes=r.data();
+    let v;try{v=await getDoc(doc(fs,'valoraciones',tok))}catch(e){v={exists:()=>true,data:()=>({})}}
+    if(v.exists()){const d=v.data();B.innerHTML=`<h2>¡Gracias!</h2><p>Ya has valorado este alquiler${d.estrellas?': '+estrellasHTML(d.estrellas):'.'}</p>`+volver;return}
+    const cab=`<h2>Valora tu alquiler</h2><p>Hola <b>${esc(R.nombre)}</b>, ¿qué tal fue tu experiencia con <b>${esc(R.caravanaNombre)}</b>, del ${esc(fmtMs(R.inicio))} al ${esc(fmtMs(R.fin))}? Valora tanto la caravana como el trato recibido.</p>`;
+    const desde=R.fin+ESPERA;
+    if(Date.now()<desde){B.innerHTML=cab+`<p class="note">Podrás dejar tu valoración a partir del <b>${esc(fmtMs(desde))}</b>, 5 días después de terminar el alquiler. Guarda este enlace y vuelve ese día.</p>`+volver;return}
+    B.innerHTML=cab+`<div class="votar" role="radiogroup" aria-label="Número de estrellas">${[1,2,3,4,5].map(i=>`<button type="button" class="vs" data-v="${i}" role="radio" aria-checked="false" aria-label="${i} ${i===1?'estrella':'estrellas'}">★</button>`).join('')}</div>
+    <p class="hint" id="vTxt">Toca las estrellas: 1 es muy mal y 5 es excelente.</p>
+    <button type="button" class="amber" id="vEnv" disabled style="margin-top:12px">Enviar valoración</button><p class="err" id="vErr"></p>`;
+  }catch(err){B.innerHTML='<h2>No se pudo cargar</h2><p class="hint">Revisa tu conexión e inténtalo de nuevo.</p>'+volver}
+}
+$('#valBox').addEventListener('click',async e=>{
+  const s=e.target.closest('.vs');
+  if(s){valSel=+s.dataset.v;$('#valBox').querySelectorAll('.vs').forEach(b=>{b.classList.toggle('on',+b.dataset.v<=valSel);b.setAttribute('aria-checked',String(+b.dataset.v===valSel))});$('#vTxt').textContent=['','Muy mal','Mal','Normal','Bien','Excelente'][valSel];$('#vEnv').disabled=false;return}
+  const t=e.target.closest('#vEnv');if(!t||!valSel||!valRes)return;
+  t.disabled=true;$('#vErr').textContent='Enviando…';
+  try{await setDoc(doc(fs,'valoraciones',valTok),{caravana:valRes.caravana,propietario:valRes.propietario,estrellas:valSel,nombre:valRes.nombre,creado:Date.now(),oculta:false});
+    $('#valBox').innerHTML=`<h2>¡Gracias por tu valoración!</h2><p style="font-size:30px;margin:10px 0">${estrellasHTML(valSel)}</p><p class="hint">Tu opinión ayuda a otros viajeros a elegir caravana.</p><p style="margin-top:18px"><a class="btn amber" href="#inicio">Ver caravanas</a></p>`;
+  }catch(err){t.disabled=false;$('#vErr').textContent='No se pudo enviar. Inténtalo de nuevo en un momento.'}
+});
+
 const gal=$('#gal');
 $('#gPrev').addEventListener('click',()=>gal.scrollBy({left:-gal.clientWidth,behavior:'smooth'}));
 $('#gNext').addEventListener('click',()=>gal.scrollBy({left:gal.clientWidth,behavior:'smooth'}));
@@ -478,7 +533,7 @@ function actualizaRes(){
 /* ---------- Panel: acceso, cuentas y administración ---------- */
 let modo='registro',ed=null,quitadas=[],tab='anuncios',filtro='todos',filtroUsu=null,mesAdm=new Date(hoy.getFullYear(),hoy.getMonth(),1);
 const adm=$('#adm'),ai=$('#admIn');
-const abrir=m=>{modo=m;ed=null;adm.classList.remove('hide');pintaAdm()};
+const abrir=m=>{modo=m;ed=null;resCar=null;subRes.forEach(f=>f());subRes=[];adm.classList.remove('hide');pintaAdm()};
 $('#bCuenta').addEventListener('click',()=>abrir('registro'));
 $('#bAdmin').addEventListener('click',()=>abrir('admin'));
 $('#bCuenta2').addEventListener('click',()=>abrir('registro'));
@@ -491,6 +546,7 @@ function pintaAdm(){
   if(!auth){ai.innerHTML=cab('Acceso propietario')+'<p class="note"></p>';ai.querySelector('.note').textContent=errorConfig||'No se pudo conectar con Firebase.';return}
   if(!yo)return modo==='admin'?pintaAdminLogin():pintaAcceso();
   if(ed)return pintaEditor();
+  if(resCar)return pintaReservas();
   return esAdmin?pintaAdmin():pintaCuenta();
 }
 function pintaAdminLogin(){
@@ -548,12 +604,12 @@ function pintaCuenta(){
 function filaCar(c,admin){
   const est=c.estado||'pendiente';
   return `<div class="li">${imgTag((c.fotos||[])[0],'')}<span><b>${esc(c.nombre)}</b> <span class="est ${est}">${ESTADO[est]||est}</span><br><small>${eur(c.precio)}/día${c.ciudad?' · '+esc(c.ciudad):''}${admin?' · '+esc(nombreDe(c.propietario)):''}</small></span>
-  <div class="acc">${admin&&est!=='publicado'?`<button type="button" class="amber" data-est="publicado" data-id="${esc(c.id)}">${est==='pendiente'?'Aprobar':'Publicar'}</button>`:''}${admin&&est==='publicado'?`<button type="button" class="ghost" data-est="oculto" data-id="${esc(c.id)}">Ocultar</button>`:''}<button class="ghost" type="button" data-ed="${esc(c.id)}">Editar</button></div></div>`;
+  <div class="acc">${admin&&est!=='publicado'?`<button type="button" class="amber" data-est="publicado" data-id="${esc(c.id)}">${est==='pendiente'?'Aprobar':'Publicar'}</button>`:''}${admin&&est==='publicado'?`<button type="button" class="ghost" data-est="oculto" data-id="${esc(c.id)}">Ocultar</button>`:''}<button class="ghost" type="button" data-res="${esc(c.id)}">Reservas y estrellas</button><button class="ghost" type="button" data-ed="${esc(c.id)}">Editar</button></div></div>`;
 }
 function pintaAdmin(){
   const pend=todos.filter(c=>c.estado==='pendiente').length;
   let h=cab('Panel de administración',`<button class="ghost" type="button" data-a="salir">Cerrar sesión</button>`)+
-  `<div class="tabs" role="tablist"><button type="button" class="${tab==='anuncios'?'on':''}" data-tab="anuncios">Anuncios (${todos.length})${pend?` · ${pend} por aprobar`:''}</button><button type="button" class="${tab==='usuarios'?'on':''}" data-tab="usuarios">Usuarios (${usuarios.length})</button><button type="button" class="${tab==='ajustes'?'on':''}" data-tab="ajustes">Ajustes</button></div>`;
+  `<div class="tabs" role="tablist"><button type="button" class="${tab==='anuncios'?'on':''}" data-tab="anuncios">Anuncios (${todos.length})${pend?` · ${pend} por aprobar`:''}</button><button type="button" class="${tab==='usuarios'?'on':''}" data-tab="usuarios">Usuarios (${usuarios.length})</button><button type="button" class="${tab==='valoraciones'?'on':''}" data-tab="valoraciones">Valoraciones (${todasVals.length})</button><button type="button" class="${tab==='ajustes'?'on':''}" data-tab="ajustes">Ajustes</button></div>`;
   if(tab==='anuncios'){
     let l=todos.slice().sort((a,b)=>(a.estado==='pendiente'?0:1)-(b.estado==='pendiente'?0:1)||(b.orden||0)-(a.orden||0));
     if(filtro!=='todos')l=l.filter(c=>(c.estado||'pendiente')===filtro);
@@ -565,11 +621,47 @@ function pintaAdmin(){
     h+=l.map(u=>{const n=todos.filter(c=>c.propietario===u.id).length;return `<div class="li"><span><b>${esc(u.nombre||'Sin nombre')}</b> ${u.eliminado?'<span class="est bloq">De baja</span>':u.bloqueado?'<span class="est bloq">Bloqueado</span>':''}<br><small>${esc(u.email)} · Tel. ${esc(u.telefono)}<br>Alta: ${u.creado?new Date(u.creado).toLocaleDateString('es-ES'):'-'} · ${n} ${n===1?'anuncio':'anuncios'}</small></span>
     <div class="acc"><button type="button" class="ghost" data-verusu="${esc(u.id)}">Ver anuncios</button>${u.eliminado?'':`<button type="button" class="ghost" data-bloq="${esc(u.id)}">${u.bloqueado?'Desbloquear':'Bloquear'}</button><button type="button" class="del" data-baja="${esc(u.id)}">Dar de baja</button>`}</div></div>`}).join('')||'<p class="hint">Todavía no se ha registrado nadie.</p>';
     h+=`<p class="hint" style="margin-top:14px">«Bloquear» oculta sus anuncios publicados y le impide crear o cambiar anuncios. «Dar de baja» además borra todos sus anuncios.</p><p class="err" id="aErr"></p>`;
+  }else if(tab==='valoraciones'){
+    const nomCar=id=>(todos.find(c=>c.id===id)||{}).nombre||'Caravana eliminada';
+    const rk=todos.map(c=>({c,r:stats(c.id,todasVals)})).filter(x=>x.r).sort((a,b)=>b.r.m-a.r.m||b.r.n-a.r.n);
+    h+=`<h3>Ranking de caravanas</h3><p class="hint">Media de las valoraciones visibles.</p><div class="rank">${rk.map((x,i)=>`<div class="li"><span><b>${i+1}.</b>${esc(x.c.nombre)}<br><small>${estrellasHTML(x.r.m)} ${x.r.m.toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})} · ${x.r.n} ${x.r.n===1?'valoración':'valoraciones'} · ${esc(nombreDe(x.c.propietario))}</small></span></div>`).join('')||'<p class="hint">Todavía no hay valoraciones.</p>'}</div>`;
+    const l=todasVals.slice().sort((a,b)=>(b.creado||0)-(a.creado||0));
+    h+=`<h3>Todas las valoraciones</h3>${l.map(v=>`<div class="li"><span>${estrellasHTML(v.estrellas)} ${v.oculta?'<span class="est oculto">Oculta</span>':''}<br><small>${esc(nomCar(v.caravana))} · Cliente: ${esc(v.nombre)} · ${v.creado?esc(new Date(v.creado).toLocaleDateString('es-ES')):''} · Anunciante: ${esc(nombreDe(v.propietario))}</small></span>
+    <div class="acc"><button type="button" class="ghost" data-ocv="${esc(v.id)}" data-val="${v.oculta?'0':'1'}">${v.oculta?'Mostrar':'Ocultar'}</button><button type="button" class="del" data-delv="${esc(v.id)}">Eliminar</button></div></div>`).join('')||'<p class="hint">Todavía no hay valoraciones.</p>'}
+    <p class="hint" style="margin-top:14px">«Ocultar» la quita de los anuncios y de la media sin borrarla. «Eliminar» la borra para siempre junto con su enlace.</p><p class="err" id="aErr"></p>`;
   }else{
     h+=`<h3>WhatsApp de contacto</h3><p class="hint">Aparece en el pie de la web y se usa para tus propias caravanas si no les pones otro teléfono.</p>
     <div class="row"><input id="aWa" type="tel" value="${esc(conf.whatsapp)}" style="flex:1;min-width:200px"><button type="button" data-a="wa">Guardar</button></div><p class="hint" id="aMsg"></p>`;
   }
   ai.innerHTML=h;cargarFotos(ai);
+}
+function suscribeRes(){
+  subRes.forEach(f=>f());subRes=[];resList=[];resVals=[];
+  const c=(esAdmin?todos:misCars).find(x=>x.id===resCar);if(!c)return;
+  const filtro=esAdmin?[where('caravana','==',c.id)]:[where('propietario','==',yo.uid),where('caravana','==',c.id)];
+  subRes.push(onSnapshot(query(collection(fs,'reservas'),...filtro),s=>{resList=s.docs.map(d=>({id:d.id,...d.data()}));if(resCar&&!ed&&!adm.classList.contains('hide'))pintaAdm()},()=>{}));
+  subRes.push(onSnapshot(query(collection(fs,'valoraciones'),...filtro),s=>{resVals=s.docs.map(d=>({id:d.id,...d.data()}));if(resCar&&!ed&&!adm.classList.contains('hide'))pintaAdm()},()=>{}));
+}
+function pintaReservas(){
+  const c=(esAdmin?todos:misCars).find(x=>x.id===resCar);if(!c){resCar=null;return pintaAdm()}
+  const guard=['rN','rT','rI','rF'].map(id=>{const e=document.getElementById(id);return e?e.value:''});
+  const r=stats(c.id,resVals);
+  const fila=x=>{const v=resVals.find(y=>y.id===x.id),desde=x.fin+ESPERA,link=enlaceVal(x.id);
+    const txt=`Hola ${x.nombre}, gracias por alquilar «${c.nombre}» con RodandoAndo. A partir del ${fmtMs(desde)} puedes valorar tu experiencia con estrellas en este enlace: ${link}`;
+    const est=v?`${estrellasHTML(v.estrellas)}${v.oculta?' <span class="est oculto">Oculta</span>':''}`:Date.now()<desde?`<small>Podrá valorar desde el ${esc(fmtMs(desde))}</small>`:'<small>Pendiente de valorar</small>';
+    return `<div class="li"><span><b>${esc(x.nombre)}</b> · <small>${esc(x.telefono)}</small><br><small>Del ${esc(fmtMs(x.inicio))} al ${esc(fmtMs(x.fin))}</small><br>${est}</span>
+    <div class="acc">${v?'':`<a class="btn ghost" style="min-height:38px;padding:0 12px;font-size:15px" href="https://wa.me/${telWa(x.telefono)}?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Enviar enlace por WhatsApp</a><button type="button" class="ghost" data-copy="${esc(link)}">Copiar enlace</button>`}<button type="button" class="ghost" data-delres="${esc(x.id)}">Borrar</button></div></div>`};
+  ai.innerHTML=`<div class="row" style="justify-content:space-between"><h2>Reservas y estrellas</h2><div class="row"><button class="ghost" type="button" data-a="volverRes">← Volver</button><button class="ghost" type="button" data-a="cerrar">Cerrar</button></div></div>
+  <p><b>${esc(c.nombre)}</b>${esAdmin&&c.propietario!==yo.uid?` · <small>de ${esc(nombreDe(c.propietario))}</small>`:''}</p>
+  ${r?`<div class="val">${estrellasHTML(r.m)}<b>${r.m.toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})}</b><small>(${r.n} ${r.n===1?'valoración':'valoraciones'})</small></div>`:''}
+  <p class="hint">Apunta aquí cada alquiler. Los días se marcarán como ocupados y se creará un enlace para que el cliente valore la caravana con estrellas, a partir de 5 días después de devolverla. Envíaselo por WhatsApp.</p>
+  <h3>Apuntar una reserva</h3>
+  <div class="two"><div><label for="rN">Nombre del cliente</label><input id="rN" autocomplete="off"></div><div><label for="rT">Teléfono del cliente</label><input id="rT" type="tel" autocomplete="off" placeholder="600 000 000"></div></div>
+  <div class="two"><div><label for="rI">Desde</label><input id="rI" type="date"></div><div><label for="rF">Hasta (día de devolución)</label><input id="rF" type="date"></div></div>
+  <div style="margin-top:14px"><button type="button" class="amber" data-a="addres">Guardar reserva</button></div><p class="err" id="rMsg"></p>
+  <h3>Reservas (${resList.length})</h3>
+  ${resList.slice().sort((a,b)=>b.inicio-a.inicio).map(fila).join('')||'<p class="hint">Todavía no hay reservas apuntadas.</p>'}<p class="err" id="aErr"></p>`;
+  ['rN','rT','rI','rF'].forEach((id,i)=>{if(guard[i])document.getElementById(id).value=guard[i]});
 }
 function pintaEditor(){
   const c=ed,oc=new Set(c.ocupados);
@@ -606,6 +698,11 @@ ai.addEventListener('click',async e=>{
   const D=t.dataset,lista=esAdmin?todos:misCars,msg=x=>{const m=$('#aErr')||$('#eMsg');if(m)m.textContent=x};
   try{
   if(D.tab){tab=D.tab;pintaAdm();return}
+  if(D.res){resCar=D.res;suscribeRes();pintaAdm();return}
+  if(D.copy){try{await navigator.clipboard.writeText(D.copy);t.textContent='¡Copiado!'}catch(x){t.textContent='No se pudo copiar'}return}
+  if(D.delres){if(D.ok!=='1'){D.ok='1';t.textContent='Pulsa otra vez para borrar';return}await deleteDoc(doc(fs,'reservas',D.delres));return}
+  if(D.ocv){await updateDoc(doc(fs,'valoraciones',D.ocv),{oculta:D.val==='1'});return}
+  if(D.delv){if(D.ok!=='1'){D.ok='1';t.textContent='Pulsa otra vez para eliminar';return}await deleteDoc(doc(fs,'valoraciones',D.delv));await deleteDoc(doc(fs,'reservas',D.delv)).catch(()=>{});return}
   if(D.filtro){filtro=D.filtro;pintaAdm();return}
   if(D.verusu){filtroUsu=D.verusu;filtro='todos';tab='anuncios';pintaAdm();return}
   if(D.est){await updateDoc(doc(fs,'caravanas',D.id),{estado:D.est});return}
@@ -632,6 +729,18 @@ ai.addEventListener('click',async e=>{
       for(const c of misCars)await borrarCar(c);
       await deleteDoc(doc(fs,'usuarios',yo.uid));await deleteUser(yo);adm.classList.add('hide');
     }catch(err){t.disabled=false;E.textContent=err&&(err.code==='auth/invalid-credential'||err.code==='auth/wrong-password')?'Contraseña incorrecta.':'No se pudo eliminar: '+errTxt(err)}return}
+  if(a==='volverRes'){resCar=null;subRes.forEach(f=>f());subRes=[];pintaAdm();return}
+  if(a==='addres'){
+    const c=(esAdmin?todos:misCars).find(x=>x.id===resCar),M=x=>$('#rMsg').textContent=x;
+    const nom=$('#rN').value.trim(),tel=$('#rT').value.trim(),vi=$('#rI').value,vf=$('#rF').value;
+    if(!nom)return M('Escribe el nombre del cliente.');if(telWa(tel).length<9)return M('Escribe el teléfono del cliente.');
+    if(!vi||!vf)return M('Elige las fechas de la reserva.');const ini=parse(vi).getTime(),fin=parse(vf).getTime();if(fin<ini)return M('La fecha de devolución no puede ser anterior a la de recogida.');
+    t.disabled=true;M('Guardando…');
+    const tok=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>(b%36).toString(36)).join('');
+    await setDoc(doc(fs,'reservas',tok),{caravana:c.id,caravanaNombre:c.nombre,propietario:c.propietario,nombre:nom,telefono:tel,inicio:ini,fin,creado:Date.now()});
+    const dias=[];for(let d=new Date(ini);d.getTime()<=fin;d.setDate(d.getDate()+1))dias.push(key(d));
+    await updateDoc(doc(fs,'caravanas',c.id),{ocupados:[...new Set([...(c.ocupados||[]),...dias])].sort()}).catch(()=>{});
+    ['rN','rT','rI','rF'].forEach(id=>{document.getElementById(id).value=''});M('');t.disabled=false;pintaAdm();return}
   if(a==='perfil'){await updateDoc(doc(fs,'usuarios',yo.uid),{nombre:$('#pNom').value.trim(),telefono:$('#pTel').value.trim()});$('#pMsg').textContent='Datos guardados.'}
   if(a==='wa'){conf.whatsapp=$('#aWa').value.trim();await setDoc(doc(fs,'config','general'),{whatsapp:conf.whatsapp});$('#aMsg').textContent='Número guardado.'}
   if(a==='guardar'){leeForm();if(!ed.nombre)return msg('Ponle un nombre al anuncio.');if(!ed.comunidad)return msg('Elige la comunidad autónoma donde está la caravana.');if(!ed.ciudad)return msg('Escribe la ciudad o el pueblo donde está la caravana.');if(ed.telefono.replace(/\D/g,'').length<9)return msg('Escribe el teléfono de WhatsApp para las reservas.');
@@ -658,11 +767,13 @@ if(errorConfig){
     cars=snap.docs.map(d=>({id:d.id,...d.data()}));
     opcionesCiudad();pintaLista();ruta();
   },()=>{clearTimeout(timer);$('#estado').textContent='No se pudieron cargar las caravanas.'});
+  onSnapshot(query(collection(fs,'valoraciones'),where('oculta','==',false)),s=>{vals=s.docs.map(d=>({id:d.id,...d.data()}));pintaLista();if(actual)$('#dVal').innerHTML=valTxt(actual)},()=>{});
   onAuthStateChanged(auth,u=>{
-    subs.forEach(f=>f());subs=[];yo=u;esAdmin=!!u&&u.email===ADMIN_EMAIL;perfil=null;misCars=[];todos=[];usuarios=[];btnCuenta();
+    subs.forEach(f=>f());subs=[];subRes.forEach(f=>f());subRes=[];resCar=null;todasVals=[];yo=u;esAdmin=!!u&&u.email===ADMIN_EMAIL;perfil=null;misCars=[];todos=[];usuarios=[];btnCuenta();
     if(u&&esAdmin){
       subs.push(onSnapshot(collection(fs,'caravanas'),s=>{todos=s.docs.map(d=>({id:d.id,...d.data()}));repinta()},()=>{}));
       subs.push(onSnapshot(collection(fs,'usuarios'),s=>{usuarios=s.docs.map(d=>({id:d.id,...d.data()}));repinta()},()=>{}));
+      subs.push(onSnapshot(collection(fs,'valoraciones'),s=>{todasVals=s.docs.map(d=>({id:d.id,...d.data()}));repinta()},()=>{}));
     }else if(u){
       subs.push(onSnapshot(doc(fs,'usuarios',u.uid),s=>{if(s.exists())perfil=s.data();repinta()},()=>{}));
       subs.push(onSnapshot(query(collection(fs,'caravanas'),where('propietario','==',u.uid)),s=>{misCars=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.orden||0)-(a.orden||0));repinta()},()=>{}));
