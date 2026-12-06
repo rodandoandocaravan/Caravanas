@@ -1,6 +1,6 @@
 // Service worker de RodandoAndo: permite instalar la web como app.
 // Siempre intenta cargar la versión más nueva de internet; si no hay conexión, usa la guardada.
-const CACHE = 'rodandoando-v1';
+const CACHE = 'rodandoando-v2';
 const BASICOS = ['./', './index.html', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

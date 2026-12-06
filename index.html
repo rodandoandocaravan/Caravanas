@@ -31,7 +31,7 @@ h1,h2,h3{font-family:"Barlow Semi Condensed",Barlow,sans-serif;font-weight:700;l
 button,.btn{font:600 16px Barlow,sans-serif;min-height:46px;padding:0 20px;border-radius:10px;border:0;cursor:pointer;background:var(--btn);color:var(--btnInk);display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;transition:background .2s,transform .2s}
 .btn.amber,button.amber{background:var(--amber);color:#fff}
 .ghost{background:transparent;color:var(--teal2);border:1.5px solid var(--line)}
-button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.card:focus-visible,button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 input,textarea{font:16px Barlow,sans-serif;width:100%;padding:11px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
 label{font-weight:600;font-size:15px;display:block;margin:14px 0 6px}
 .hide{display:none!important}
@@ -116,7 +116,13 @@ label{font-weight:600;font-size:15px;display:block;margin:14px 0 6px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:24px}
 .card{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--card);cursor:pointer;text-align:left;padding:0;color:var(--ink);display:flex;flex-direction:column;align-items:stretch;font:inherit;min-height:0;box-shadow:0 2px 0 rgba(20,51,58,.04);transition:transform .2s,box-shadow .2s}
 .card:hover{transform:translateY(-3px);box-shadow:0 18px 36px rgba(20,51,58,.16)}
-.card .ph{aspect-ratio:4/3;background:var(--soft);display:block;width:100%;object-fit:cover}
+.cgal{position:relative}
+.csc{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;background:var(--soft)}.csc::-webkit-scrollbar{display:none}
+.card .ph{flex:0 0 100%;aspect-ratio:4/3;background:var(--soft);display:block;width:100%;object-fit:contain;scroll-snap-align:start}
+.cnav{position:absolute;top:50%;transform:translateY(-50%);min-height:38px;width:38px;padding:0;border-radius:50%;background:rgba(20,51,58,.75);color:#ebd3b1;font-size:22px;opacity:.9}
+.cnav.prev{left:8px}.cnav.next{right:8px}
+.ccnt{position:absolute;right:10px;bottom:10px;background:rgba(20,51,58,.78);color:#ebd3b1;font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px}
+@media(hover:hover){.cnav{opacity:0;transition:opacity .2s}.card:hover .cnav,.cnav:focus-visible{opacity:.9}}
 .card .bd{padding:18px 20px 20px;display:grid;gap:8px}
 .card h3{font-size:24px}
 .price{font-family:"Barlow Semi Condensed",sans-serif;font-weight:700;font-size:24px;color:var(--amberInk);white-space:nowrap}
@@ -186,7 +192,7 @@ label{font-weight:600;font-size:15px;display:block;margin:14px 0 6px}
 .miga button{min-height:40px;padding:0 14px}
 .gal{position:relative}
 .sc{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:16px;background:var(--soft);scrollbar-width:none}
-.sc img{flex:0 0 100%;width:100%;aspect-ratio:4/3;object-fit:cover;scroll-snap-align:start}
+.sc img{flex:0 0 100%;width:100%;aspect-ratio:4/3;object-fit:contain;background:var(--soft);scroll-snap-align:start}
 .gnav{position:absolute;inset:auto 12px 12px auto;display:flex;gap:8px}
 .gnav button{background:rgba(20,51,58,.82);color:var(--cream);min-height:42px;padding:0 16px;font-size:20px}
 .det h2{font-size:clamp(32px,4vw,46px);margin:22px 0 8px}
@@ -374,14 +380,18 @@ function pintaLista(){
   $('#fLimpia').classList.toggle('hide',!activos);
   if(!l.length){$('#estado').textContent='No hay caravanas que cumplan estos filtros. Prueba a quitar alguno.';$('#estado').classList.remove('hide');g.innerHTML='';return}
   $('#estado').classList.add('hide');
-  g.innerHTML=l.map(c=>`<button class="card" type="button" data-id="${esc(c.id)}">${imgTag((c.fotos||[])[0],c.nombre,'ph')}<div class="bd"><h3>${esc(c.nombre)}</h3><div class="loc">${esc([c.ciudad,c.comunidad].filter(Boolean).join(', '))}</div><div class="price">${eur(c.precio)} <small>/ día</small></div><div class="chips">${c.plazas?`<span class="chip">${esc(c.plazas)} plazas</span>`:''}${c.largo?`<span class="chip">${num(c.largo,1)} m</span>`:''}${c.peso?`<span class="chip">${num(c.peso)} kg</span>`:''}</div><div class="free">${esc(proxLibre(c))}</div></div></button>`).join('');
+  g.innerHTML=l.map(c=>{const fs=(c.fotos||[]).length?c.fotos:[null];return `<div class="card" role="link" tabindex="0" aria-label="${esc(c.nombre)}" data-id="${esc(c.id)}"><div class="cgal"><div class="csc">${fs.map((id,i)=>imgTag(id,c.nombre+' foto '+(i+1),'ph')).join('')}</div>${fs.length>1?`<button type="button" class="cnav prev" data-dir="-1" aria-label="Foto anterior">‹</button><button type="button" class="cnav next" data-dir="1" aria-label="Foto siguiente">›</button><span class="ccnt">1 / ${fs.length}</span>`:''}</div><div class="bd"><h3>${esc(c.nombre)}</h3><div class="loc">${esc([c.ciudad,c.comunidad].filter(Boolean).join(', '))}</div><div class="price">${eur(c.precio)} <small>/ día</small></div><div class="chips">${c.plazas?`<span class="chip">${esc(c.plazas)} plazas</span>`:''}${c.largo?`<span class="chip">${num(c.largo,1)} m</span>`:''}${c.peso?`<span class="chip">${num(c.peso)} kg</span>`:''}</div><div class="free">${esc(proxLibre(c))}</div></div></div>`}).join('');
   cargarFotos(g);
 }
 F('busca').addEventListener('input',e=>{if(e.target.id==='fCom')opcionesCiudad();pintaLista()});
 F('busca').addEventListener('change',e=>{if(e.target.id==='fCom')opcionesCiudad();pintaLista()});
 F('fMas').addEventListener('click',()=>{const c=F('busca').classList.toggle('cerrado');F('fMas').setAttribute('aria-expanded',String(!c))});
 F('fLimpia').addEventListener('click',()=>{F('busca').reset();opcionesCiudad();pintaLista()});
-$('#grid').addEventListener('click',e=>{const b=e.target.closest('.card');if(b)location.hash='c-'+b.dataset.id});
+$('#grid').addEventListener('click',e=>{
+  const n=e.target.closest('.cnav');if(n){const sc=n.parentElement.querySelector('.csc');sc.scrollBy({left:sc.clientWidth*(+n.dataset.dir),behavior:'smooth'});return}
+  const b=e.target.closest('.card');if(b)location.hash='c-'+b.dataset.id});
+$('#grid').addEventListener('keydown',e=>{const b=e.target.closest('.card');if(b&&e.target===b&&(e.key==='Enter'||e.key===' ')){e.preventDefault();location.hash='c-'+b.dataset.id}});
+$('#grid').addEventListener('scroll',e=>{const sc=e.target;if(!sc.classList||!sc.classList.contains('csc'))return;const t=sc.parentElement.querySelector('.ccnt');if(t)t.textContent=(Math.round(sc.scrollLeft/sc.clientWidth)+1)+' / '+sc.children.length},true);
 
 /* ---------- Ficha de la caravana ---------- */
 function ruta(){
