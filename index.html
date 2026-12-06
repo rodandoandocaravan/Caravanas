@@ -239,6 +239,9 @@ ul.ft li::before{content:"✓ ";color:var(--amberInk);font-weight:700}
 .votar{display:flex;gap:4px;margin:18px 0 4px}
 .votar .vs{background:transparent;color:light-dark(#d9cdb8,#3a5a62);font-size:46px;min-height:60px;padding:0 4px;line-height:1}
 .votar .vs.on{color:var(--amber)}
+.votar.mini{margin:6px 0}.votar.mini .vs{font-size:34px;min-height:48px}
+.formV{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:4px 16px 16px;margin:12px 0}
+.audit{display:block;color:var(--mut);font-size:13px;margin-top:2px}
 #vVal .panel{position:static}
 .rank{display:grid;gap:6px}.rank .li span b{margin-right:6px}
 </style>
@@ -365,6 +368,7 @@ function comprimir(file){
 
 let fs=null,auth=null,yo=null,perfil=null,esAdmin=false;
 let cars=[],misCars=[],todos=[],usuarios=[],conf={whatsapp:''},actual=null,subs=[];
+let valNueva=false,valNStars=0,corrId=null,corrStars=0;
 let vals=[],todasVals=[],resList=[],resVals=[],resCar=null,subRes=[],valTok=null,valRes=null,valSel=0;
 const DIA=864e5,ESPERA=5*DIA;
 const fmtMs=ms=>new Date(ms).toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'});
@@ -626,14 +630,28 @@ function pintaAdmin(){
     const rk=todos.map(c=>({c,r:stats(c.id,todasVals)})).filter(x=>x.r).sort((a,b)=>b.r.m-a.r.m||b.r.n-a.r.n);
     h+=`<h3>Ranking de caravanas</h3><p class="hint">Media de las valoraciones visibles.</p><div class="rank">${rk.map((x,i)=>`<div class="li"><span><b>${i+1}.</b>${esc(x.c.nombre)}<br><small>${estrellasHTML(x.r.m)} ${x.r.m.toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})} · ${x.r.n} ${x.r.n===1?'valoración':'valoraciones'} · ${esc(nombreDe(x.c.propietario))}</small></span></div>`).join('')||'<p class="hint">Todavía no hay valoraciones.</p>'}</div>`;
     const l=todasVals.slice().sort((a,b)=>(b.creado||0)-(a.creado||0));
-    h+=`<h3>Todas las valoraciones</h3>${l.map(v=>`<div class="li"><span>${estrellasHTML(v.estrellas)} ${v.oculta?'<span class="est oculto">Oculta</span>':''}<br><small>${esc(nomCar(v.caravana))} · Cliente: ${esc(v.nombre)} · ${v.creado?esc(new Date(v.creado).toLocaleDateString('es-ES')):''} · Anunciante: ${esc(nombreDe(v.propietario))}</small></span>
-    <div class="acc"><button type="button" class="ghost" data-ocv="${esc(v.id)}" data-val="${v.oculta?'0':'1'}">${v.oculta?'Mostrar':'Ocultar'}</button><button type="button" class="del" data-delv="${esc(v.id)}">Eliminar</button></div></div>`).join('')||'<p class="hint">Todavía no hay valoraciones.</p>'}
-    <p class="hint" style="margin-top:14px">«Ocultar» la quita de los anuncios y de la media sin borrarla. «Eliminar» la borra para siempre junto con su enlace.</p><p class="err" id="aErr"></p>`;
+    const estBtns=(attr,n)=>[1,2,3,4,5].map(i=>`<button type="button" class="vs ${i<=n?'on':''}" ${attr}="${i}" aria-label="${i} ${i===1?'estrella':'estrellas'}">★</button>`).join('');
+    h+=valNueva?`<div class="formV"><h3>Apuntar la valoración de un cliente</h3><p class="hint">Para un cliente real que alquiló la caravana y te ha dado su valoración por teléfono, WhatsApp o en persona. Quedará registrado que la apuntaste tú.</p>
+    <label for="nvC">Caravana</label><select id="nvC"><option value="">Elige la caravana</option>${todos.map(c=>`<option value="${esc(c.id)}">${esc(c.nombre)}</option>`).join('')}</select>
+    <div class="two"><div><label for="nvN">Nombre del cliente</label><input id="nvN" autocomplete="off"></div><div><label for="nvO">Cómo te la dio</label><select id="nvO"><option>Por teléfono</option><option>Por WhatsApp</option><option>En persona</option><option>Por correo</option></select></div></div>
+    <div class="two"><div><label for="nvI">Alquiler desde</label><input id="nvI" type="date"></div><div><label for="nvF">Hasta</label><input id="nvF" type="date"></div></div>
+    <label>Estrellas que dio el cliente</label><div class="votar mini" id="nvS">${estBtns('data-nvs',valNStars)}</div>
+    <div class="row" style="margin-top:10px"><button type="button" class="amber" data-a="guardarNV">Guardar valoración</button><button type="button" class="ghost" data-a="cancelNV">Cancelar</button></div><p class="err" id="nvMsg"></p></div>`
+    :`<div style="margin-top:16px"><button type="button" class="amber" data-a="nuevaNV">+ Apuntar la valoración de un cliente</button></div>`;
+    h+=`<h3>Todas las valoraciones</h3>${l.map(v=>`<div class="li" style="flex-wrap:wrap"><span>${estrellasHTML(v.estrellas)} ${v.oculta?'<span class="est oculto">Oculta</span>':''}<br><small>${esc(nomCar(v.caravana))} · Cliente: ${esc(v.nombre)} · ${v.creado?esc(new Date(v.creado).toLocaleDateString('es-ES')):''} · Anunciante: ${esc(nombreDe(v.propietario))}</small>
+    ${v.origen==='admin'?`<span class="audit">Apuntada por ti · ${esc(v.motivo||'')}</span>`:''}${v.editado?`<span class="audit">Corregida de ${esc(v.original)} a ${esc(v.estrellas)} estrellas · ${esc(v.motivoCorr||'')}${v.corregido?' · '+esc(new Date(v.corregido).toLocaleDateString('es-ES')):''}</span>`:''}</span>
+    <div class="acc"><button type="button" class="ghost" data-corr="${esc(v.id)}">Corregir</button><button type="button" class="ghost" data-ocv="${esc(v.id)}" data-val="${v.oculta?'0':'1'}">${v.oculta?'Mostrar':'Ocultar'}</button><button type="button" class="del" data-delv="${esc(v.id)}">Eliminar</button></div>
+    ${corrId===v.id?`<div class="formV" style="width:100%"><label>Estrellas correctas</label><div class="votar mini" id="coS">${estBtns('data-cs',corrStars)}</div>
+    <label for="coM">Motivo de la corrección</label><input id="coM" placeholder="Ej.: el cliente se equivocó y me pidió cambiarla a 5">
+    <div class="row" style="margin-top:10px"><button type="button" class="amber" data-a="guardarCorr">Guardar corrección</button><button type="button" class="ghost" data-a="cancelCorr">Cancelar</button></div><p class="err" id="coMsg"></p></div>`:''}</div>`).join('')||'<p class="hint">Todavía no hay valoraciones.</p>'}
+    <p class="hint" style="margin-top:14px">«Corregir» cambia las estrellas cuando el cliente te lo pide; queda anotado el cambio y el motivo. «Ocultar» la quita de los anuncios y de la media sin borrarla. «Eliminar» la borra para siempre junto con su enlace.</p><p class="err" id="aErr"></p>`;
   }else{
     h+=`<h3>WhatsApp de contacto</h3><p class="hint">Aparece en el pie de la web y se usa para tus propias caravanas si no les pones otro teléfono.</p>
     <div class="row"><input id="aWa" type="tel" value="${esc(conf.whatsapp)}" style="flex:1;min-width:200px"><button type="button" data-a="wa">Guardar</button></div><p class="hint" id="aMsg"></p>`;
   }
+  const G=['nvC','nvN','nvO','nvI','nvF','coM'],gv=G.map(id=>{const e=document.getElementById(id);return e?e.value:null});
   ai.innerHTML=h;cargarFotos(ai);
+  G.forEach((id,i)=>{const e=document.getElementById(id);if(e&&gv[i]!==null)e.value=gv[i]});
 }
 function suscribeRes(){
   subRes.forEach(f=>f());subRes=[];resList=[];resVals=[];
@@ -701,6 +719,8 @@ ai.addEventListener('click',async e=>{
   if(D.res){resCar=D.res;suscribeRes();pintaAdm();return}
   if(D.copy){try{await navigator.clipboard.writeText(D.copy);t.textContent='¡Copiado!'}catch(x){t.textContent='No se pudo copiar'}return}
   if(D.delres){if(D.ok!=='1'){D.ok='1';t.textContent='Pulsa otra vez para borrar';return}await deleteDoc(doc(fs,'reservas',D.delres));return}
+  if(D.nvs||D.cs){const n=+(D.nvs||D.cs),box=t.parentElement;if(D.nvs)valNStars=n;else corrStars=n;box.querySelectorAll('.vs').forEach(b=>b.classList.toggle('on',+(b.dataset.nvs||b.dataset.cs)<=n));return}
+  if(D.corr){corrId=D.corr;corrStars=(todasVals.find(v=>v.id===D.corr)||{}).estrellas||0;pintaAdm();return}
   if(D.ocv){await updateDoc(doc(fs,'valoraciones',D.ocv),{oculta:D.val==='1'});return}
   if(D.delv){if(D.ok!=='1'){D.ok='1';t.textContent='Pulsa otra vez para eliminar';return}await deleteDoc(doc(fs,'valoraciones',D.delv));await deleteDoc(doc(fs,'reservas',D.delv)).catch(()=>{});return}
   if(D.filtro){filtro=D.filtro;pintaAdm();return}
@@ -729,6 +749,24 @@ ai.addEventListener('click',async e=>{
       for(const c of misCars)await borrarCar(c);
       await deleteDoc(doc(fs,'usuarios',yo.uid));await deleteUser(yo);adm.classList.add('hide');
     }catch(err){t.disabled=false;E.textContent=err&&(err.code==='auth/invalid-credential'||err.code==='auth/wrong-password')?'Contraseña incorrecta.':'No se pudo eliminar: '+errTxt(err)}return}
+  if(a==='nuevaNV'){valNueva=true;valNStars=0;pintaAdm();return}
+  if(a==='cancelNV'){valNueva=false;pintaAdm();return}
+  if(a==='cancelCorr'){corrId=null;pintaAdm();return}
+  if(a==='guardarNV'){
+    const M=x=>$('#nvMsg').textContent=x,c=todos.find(x=>x.id===$('#nvC').value),nom=$('#nvN').value.trim(),vi=$('#nvI').value,vf=$('#nvF').value;
+    if(!c)return M('Elige la caravana.');if(!nom)return M('Escribe el nombre del cliente.');if(!vi||!vf)return M('Pon las fechas del alquiler.');
+    const ini=parse(vi).getTime(),fin=parse(vf).getTime();if(fin<ini)return M('La fecha final no puede ser anterior a la inicial.');if(fin>Date.now())return M('Solo se pueden apuntar valoraciones de alquileres ya terminados.');
+    if(!valNStars)return M('Elige las estrellas que dio el cliente.');
+    t.disabled=true;M('Guardando…');
+    const tok='a'+Array.from(crypto.getRandomValues(new Uint8Array(15)),b=>(b%36).toString(36)).join('');
+    await setDoc(doc(fs,'reservas',tok),{caravana:c.id,caravanaNombre:c.nombre,propietario:c.propietario,nombre:nom,telefono:'',inicio:ini,fin,creado:Date.now(),origen:'admin'});
+    await setDoc(doc(fs,'valoraciones',tok),{caravana:c.id,propietario:c.propietario,estrellas:valNStars,nombre:nom,creado:Date.now(),oculta:false,origen:'admin',motivo:$('#nvO').value});
+    valNueva=false;['nvC','nvN','nvI','nvF'].forEach(id=>{const e=document.getElementById(id);if(e)e.value=''});pintaAdm();return}
+  if(a==='guardarCorr'){
+    const v=todasVals.find(x=>x.id===corrId),mot=$('#coM').value.trim(),M=x=>$('#coMsg').textContent=x;
+    if(!v)return;if(!corrStars)return M('Elige las estrellas correctas.');if(corrStars===v.estrellas)return M('Has elegido las mismas estrellas que ya tiene.');if(!mot)return M('Escribe el motivo de la corrección.');
+    t.disabled=true;await updateDoc(doc(fs,'valoraciones',v.id),{estrellas:corrStars,editado:true,original:v.editado?v.original:v.estrellas,motivoCorr:mot,corregido:Date.now()});
+    const e=document.getElementById('coM');if(e)e.value='';corrId=null;pintaAdm();return}
   if(a==='volverRes'){resCar=null;subRes.forEach(f=>f());subRes=[];pintaAdm();return}
   if(a==='addres'){
     const c=(esAdmin?todos:misCars).find(x=>x.id===resCar),M=x=>$('#rMsg').textContent=x;
