@@ -326,7 +326,7 @@ select{font:16px Barlow,sans-serif;width:100%;padding:11px 12px;border-radius:10
 <script type="module">
 /* Los datos de Firebase están en config.js */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, collection, doc, onSnapshot, setDoc, updateDoc, deleteDoc, getDoc, query, where, deleteField } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, collection, doc, onSnapshot, setDoc, updateDoc, deleteDoc, getDoc, query, where, deleteField, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged, deleteUser, reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 let firebaseConfig={apiKey:'PEGA_AQUI'},ADMIN_EMAIL='',errorConfig='';
 try{const m=await import('./config.js?v='+Date.now());firebaseConfig=m.firebaseConfig;ADMIN_EMAIL=String(m.ADMIN_EMAIL||'').trim();
@@ -578,7 +578,7 @@ $('#fRes').addEventListener('click',e=>{
   const b=e.target.closest('#rEnv');if(b)enviarReserva(b);
 });
 $('#fRes').addEventListener('input',actualizaRes);
-const numReserva=()=>String((actual&&contacto.id===actual.id&&contacto.tel)||conf.whatsapp||'').replace(/\D/g,'');
+const numReserva=()=>telWa((actual&&contacto.id===actual.id&&contacto.tel)||conf.whatsapp||'');
 function dias(){return sel.a&&sel.b?Math.round((parse(sel.b)-parse(sel.a))/864e5)+1:sel.a?1:0}
 function validar(){
   if(!yo)return 'Entra con tu cuenta para reservar.';
@@ -602,14 +602,16 @@ async function enviarReserva(btn){
     await cargaContacto(actual.id);if(!numReserva()){if(w)w.close();btn.disabled=false;E.textContent='Esta caravana aún no tiene teléfono de contacto.';return}
     const link='https://wa.me/'+numReserva()+'?text='+encodeURIComponent(textoWa());
     const tok=nuevoToken(),ini=parse(sel.a).getTime(),fn=parse(fin).getTime();
-    await setDoc(doc(fs,'reservas',tok),{caravana:actual.id,caravanaNombre:actual.nombre,propietario:actual.propietario,cliente:yo.uid,nombre:$('#rNom').value.trim(),telefono:'',inicio:ini,fin:fn,creado:Date.now(),origen:'web'});
-    await setDoc(doc(fs,'datosCliente',tok),{cliente:yo.uid,telefono:$('#rTel').value.trim()});
-    await setDoc(doc(fs,'bloqueos',tok),{caravana:actual.id,propietario:actual.propietario,cliente:yo.uid,inicio:ini,fin:fn});
+    const lote=writeBatch(fs);
+    lote.set(doc(fs,'reservas',tok),{caravana:actual.id,caravanaNombre:actual.nombre,propietario:actual.propietario,cliente:yo.uid,nombre:$('#rNom').value.trim(),telefono:'',inicio:ini,fin:fn,creado:Date.now(),origen:'web'});
+    lote.set(doc(fs,'datosCliente',tok),{cliente:yo.uid,telefono:$('#rTel').value.trim()});
+    lote.set(doc(fs,'bloqueos',tok),{caravana:actual.id,propietario:actual.propietario,cliente:yo.uid,inicio:ini,fin:fn});
+    await lote.commit();
     if(w)w.location.href=link;else location.href=link;
     $('#fRes').innerHTML=`<div class="note"><b>¡Reserva hecha!</b> Del ${esc(fmt(sel.a))} al ${esc(fmt(fin))} la caravana queda reservada a tu nombre. Envía el mensaje de WhatsApp para que el propietario te la confirme. Tienes tu reserva en «Mi cuenta».</div>
     <a class="btn wa" href="${esc(link)}" target="_blank" rel="noopener">Abrir WhatsApp</a>`;
     sel={a:null,b:null};pintaCalCli();
-  }catch(err){if(w)w.close();btn.disabled=false;E.textContent='No se pudo reservar: '+errTxt(err)}
+  }catch(err){if(w)w.close();btn.disabled=false;console.error('Reserva rechazada',err);E.textContent=err&&(err.code==='permission-denied'||/permission/i.test(err.message||''))?'No se pudo reservar: Firebase no lo ha permitido. Avisa a RodandoAndo (puede faltar actualizar las reglas).':'No se pudo reservar: '+errTxt(err)}
 }
 
 /* ---------- Panel: acceso, cuentas y administración ---------- */
@@ -920,9 +922,11 @@ ai.addEventListener('click',async e=>{
     t.disabled=true;M('Guardando…');
     const tok=nuevoToken();
     const enl=nuevoToken();
-    await setDoc(doc(fs,'reservas',tok),{caravana:c.id,caravanaNombre:c.nombre,propietario:c.propietario,cliente:'',nombre:nom,telefono:tel,inicio:ini,fin,creado:Date.now(),origen:'manual',enlace:enl});
-    await setDoc(doc(fs,'enlaces',enl),{caravana:c.id,caravanaNombre:c.nombre,propietario:c.propietario,nombre:nombrePila(nom),inicio:ini,fin});
-    await setDoc(doc(fs,'bloqueos',tok),{caravana:c.id,propietario:c.propietario,cliente:'',inicio:ini,fin});
+    const lote=writeBatch(fs);
+    lote.set(doc(fs,'reservas',tok),{caravana:c.id,caravanaNombre:c.nombre,propietario:c.propietario,cliente:'',nombre:nom,telefono:tel,inicio:ini,fin,creado:Date.now(),origen:'manual',enlace:enl});
+    lote.set(doc(fs,'enlaces',enl),{caravana:c.id,caravanaNombre:c.nombre,propietario:c.propietario,nombre:nombrePila(nom),inicio:ini,fin});
+    lote.set(doc(fs,'bloqueos',tok),{caravana:c.id,propietario:c.propietario,cliente:'',inicio:ini,fin});
+    await lote.commit();
     ['rN','rT','rI','rF'].forEach(id=>{document.getElementById(id).value=''});M('');t.disabled=false;pintaAdm();return}
   if(a==='perfil'){await updateDoc(doc(fs,'usuarios',yo.uid),{nombre:$('#pNom').value.trim(),telefono:$('#pTel').value.trim()});$('#pMsg').textContent='Datos guardados.'}
   if(a==='wa'){conf.whatsapp=$('#aWa').value.trim();await setDoc(doc(fs,'config','general'),{whatsapp:conf.whatsapp});$('#aMsg').textContent='Número guardado.'}
