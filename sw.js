@@ -1,6 +1,6 @@
 // Service worker de RodandoAndo: permite instalar la web como app.
 // Siempre intenta cargar la versión más nueva de internet; si no hay conexión, usa la guardada.
-const CACHE = 'rodandoando-v2';
+const CACHE = 'rodandoando-v3';
 const BASICOS = ['./', './index.html', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -22,4 +22,14 @@ self.addEventListener('fetch', e => {
       return res;
     }).catch(() => caches.match(r).then(m => m || caches.match('./index.html')))
   );
+});
+
+// Al tocar un aviso, abre (o trae al frente) la web de RodandoAndo
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || self.registration.scope;
+  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ws => {
+    for (const w of ws) if (w.url.startsWith(self.registration.scope) && 'focus' in w) return w.focus();
+    return clients.openWindow(url);
+  }));
 });
