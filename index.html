@@ -661,6 +661,44 @@ if(errorConfig){
   });
 }
 </script>
+<style>
+.inst{position:fixed;z-index:8;left:50%;bottom:20px;transform:translate(-50%,140%);width:min(440px,calc(100% - 24px));background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:18px;box-shadow:0 20px 50px rgba(10,24,28,.35);padding:18px;display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px;align-items:center;transition:transform .35s ease}
+.inst.ver{transform:translate(-50%,0)}
+.inst[hidden]{display:none}
+.inst img{width:64px;height:64px;border-radius:14px}
+.inst h3{font-size:21px;margin:0 0 2px}.inst p{margin:0;font-size:15px;color:var(--mut)}
+.inst .bt{grid-column:1/-1;display:flex;gap:10px;justify-content:flex-end}
+.inst .bt button{min-height:44px}
+.inst ol{margin:6px 0 0;padding-left:20px;font-size:15px}
+</style>
+<div class="inst" id="inst" role="dialog" aria-labelledby="instT" hidden>
+  <img src="icon-192.png" alt="">
+  <div><h3 id="instT">Instala la app de RodandoAndo</h3><p id="instTxt">Tenla en tu pantalla de inicio y abre las caravanas con un toque, a pantalla completa.</p></div>
+  <div class="bt"><button type="button" class="ghost" id="instNo">Ahora no</button><button type="button" class="amber" id="instSi">Instalar</button></div>
+</div>
+<script>
+{
+  const caja=document.getElementById('inst'),si=document.getElementById('instSi'),no=document.getElementById('instNo');
+  const instalada=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const DIAS=7;let evento=null;
+  const descartada=()=>{try{return Date.now()-(+localStorage.getItem('instNo')||0)<DIAS*864e5}catch(e){return false}};
+  const mostrar=()=>{if(instalada||descartada()||!caja.hidden)return;caja.hidden=false;requestAnimationFrame(()=>requestAnimationFrame(()=>caja.classList.add('ver')))};
+  const ocultar=()=>{caja.classList.remove('ver');setTimeout(()=>{caja.hidden=true},400)};
+  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();evento=e;setTimeout(mostrar,3000)});
+  window.addEventListener('appinstalled',ocultar);
+  if(ios&&!instalada){
+    document.getElementById('instTxt').innerHTML='Para instalarla en tu iPhone:<ol><li>Pulsa el botón <b>Compartir</b> de Safari (el cuadrado con la flecha).</li><li>Elige <b>«Añadir a pantalla de inicio»</b>.</li></ol>';
+    si.textContent='Entendido';setTimeout(mostrar,4000);
+  }
+  si.addEventListener('click',async()=>{
+    if(evento){evento.prompt();const r=await evento.userChoice.catch(()=>null);evento=null;if(r&&r.outcome!=='accepted'){try{localStorage.setItem('instNo',Date.now())}catch(e){}}}
+    else{try{localStorage.setItem('instNo',Date.now())}catch(e){}}
+    ocultar();
+  });
+  no.addEventListener('click',()=>{try{localStorage.setItem('instNo',Date.now())}catch(e){}ocultar()});
+}
+</script>
 <script>if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
 </body>
 </html>
